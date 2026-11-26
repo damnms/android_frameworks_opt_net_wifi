@@ -22,6 +22,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.wifi.ScanResult;
 import android.os.Handler;
+import android.provider.Settings;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
 import android.util.Log;
@@ -217,8 +218,7 @@ public class WifiCountryCode {
      * @param scanResults results of a full band scan
      */
     public synchronized void updateCountryCodeFromScanResults(ScanResult[] scanResults) {
-        if (scanResults == null || !mContext.getResources()
-                .getBoolean(R.bool.config_wifiCountryCodeFromScanResults)) {
+        if (scanResults == null || !isScanCountryEnabled()) {
             return;
         }
         Map<String, Set<String>> bssidsByCountry = new HashMap<>();
@@ -262,6 +262,22 @@ public class WifiCountryCode {
         } else {
             Log.d(TAG, "skip update supplicant not ready yet");
         }
+    }
+
+    /**
+     * Settings.Global key: 0 keeps the driver on its default locale, no country is taken from
+     * scan results. Some firmware locales lack channels the default one has (e.g. 149-165 in
+     * the European locales of bcm43241), so access points there disappear after the switch.
+     * Takes effect after a reboot: the driver keeps its last country across Wi-Fi restarts.
+     */
+    private static final String SETTING_COUNTRY_CODE_FROM_SCAN = "wifi_country_code_from_scan";
+
+    private boolean isScanCountryEnabled() {
+        if (!mContext.getResources().getBoolean(R.bool.config_wifiCountryCodeFromScanResults)) {
+            return false;
+        }
+        return Settings.Global.getInt(mContext.getContentResolver(),
+                SETTING_COUNTRY_CODE_FROM_SCAN, 1) != 0;
     }
 
     private static String getCountryFromInformationElements(ScanResult.InformationElement[] ies) {
@@ -318,6 +334,7 @@ public class WifiCountryCode {
         pw.println("mTelephonyCountryCode: " + mTelephonyCountryCode);
         pw.println("mTelephonyCountryTimestamp: " + mTelephonyCountryTimestamp);
         pw.println("mScanCountryCode: " + mScanCountryCode);
+        pw.println("isScanCountryEnabled: " + isScanCountryEnabled());
         pw.println("mScanCountryTimestamp: " + mScanCountryTimestamp);
         pw.println("mDriverCountryTimestamp: " + mDriverCountryTimestamp);
         pw.println("mReadyTimestamp: " + mReadyTimestamp);
@@ -348,7 +365,7 @@ public class WifiCountryCode {
         if (mTelephonyCountryCode != null) {
             return mTelephonyCountryCode;
         }
-        if (mScanCountryCode != null) {
+        if (mScanCountryCode != null && isScanCountryEnabled()) {
             return mScanCountryCode;
         }
         if (mDefaultCountryCode != null) {
