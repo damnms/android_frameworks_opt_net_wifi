@@ -80,4 +80,5 @@
     <string name="wifitrackerlib_wifi_standard_11ax" msgid="4071875115186480116">"Wi-Fi 6"</string>
     <string name="wifitrackerlib_wifi_standard_11ad" msgid="4955749187120493383">"WiGig"</string>
     <string name="wifitrackerlib_wifi_standard_11be" msgid="1886834788680487835">"Wi‑Fi 7"</string>
+    <string name="wifitrackerlib_wifi_security_not_supported">"Von diesem Gerät nicht unterstützt (WPA3 oder PMF erforderlich)"</string>
 </resources>

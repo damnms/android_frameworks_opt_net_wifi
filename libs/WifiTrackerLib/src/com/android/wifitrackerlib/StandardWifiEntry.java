@@ -125,6 +125,10 @@ public class StandardWifiEntry extends WifiEntry {
 
     private boolean mShouldAutoOpenCaptivePortal = false;
 
+    // False if no AP in range offers a key management suite this device can use.
+    private boolean mIsSecuritySupported = true;
+    @Nullable private WifiSecuritySupport mSecuritySupport;
+
     private boolean mIsAdminRestricted = false;
     private boolean mHasAddConfigUserRestriction = false;
 
@@ -198,10 +202,12 @@ public class StandardWifiEntry extends WifiEntry {
         final @ConnectedState int connectedState = getConnectedState();
         switch (connectedState) {
             case CONNECTED_STATE_DISCONNECTED:
-                connectedStateDescription = getDisconnectedDescription(mInjector, mContext,
-                        mTargetWifiConfig,
-                        mForSavedNetworksPage,
-                        concise);
+                connectedStateDescription = !mIsSecuritySupported
+                        ? mContext.getString(R.string.wifitrackerlib_wifi_security_not_supported)
+                        : getDisconnectedDescription(mInjector, mContext,
+                                mTargetWifiConfig,
+                                mForSavedNetworksPage,
+                                concise);
                 break;
             case CONNECTED_STATE_CONNECTING:
                 connectedStateDescription = getConnectingDescription(mContext, mNetworkInfo);
@@ -301,7 +307,8 @@ public class StandardWifiEntry extends WifiEntry {
     @Override
     public synchronized boolean canConnect() {
         if (mLevel == WIFI_LEVEL_UNREACHABLE
-                || getConnectedState() != CONNECTED_STATE_DISCONNECTED) {
+                || getConnectedState() != CONNECTED_STATE_DISCONNECTED
+                || !mIsSecuritySupported) {
             return false;
         }
 
@@ -335,6 +342,14 @@ public class StandardWifiEntry extends WifiEntry {
 
     @Override
     public synchronized void connect(@Nullable ConnectCallback callback) {
+        if (!mIsSecuritySupported) {
+            // The supplicant would fail without even trying to associate.
+            if (callback != null) {
+                mCallbackHandler.post(() -> callback.onConnectResult(
+                        ConnectCallback.CONNECT_STATUS_FAILURE_UNKNOWN));
+            }
+            return;
+        }
         mConnectCallback = callback;
         // We should flag this network to auto-open captive portal since this method represents
         // the user manually connecting to a network (i.e. not auto-join).
@@ -673,9 +688,14 @@ public class StandardWifiEntry extends WifiEntry {
     }
 
     @Override
+    public synchronized boolean isSecuritySupported() {
+        return mIsSecuritySupported;
+    }
+
+    @Override
     public synchronized boolean shouldEditBeforeConnect() {
         WifiConfiguration wifiConfig = getWifiConfiguration();
-        if (wifiConfig == null) {
+        if (wifiConfig == null || !mIsSecuritySupported) {
             return false;
         }
 
@@ -720,6 +740,14 @@ public class StandardWifiEntry extends WifiEntry {
                 }
                 mMatchingScanResults.get(security).add(scan);
             }
+        }
+
+        // Out of range keeps the last state, so saved networks are not flagged.
+        if (!scanResults.isEmpty()) {
+            if (mSecuritySupport == null) {
+                mSecuritySupport = new WifiSecuritySupport(mContext, mWifiManager);
+            }
+            mIsSecuritySupported = mSecuritySupport.isSupported(scanResults);
         }
 
         updateSecurityTypes();

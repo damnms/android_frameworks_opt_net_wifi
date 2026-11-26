@@ -526,6 +526,14 @@ public class WifiEntry {
         // Do nothing.
     }
 
+    /**
+     * Returns false if none of the access points in range offers security this device can use
+     * (e.g. only SHA256 key management on a device without it).
+     */
+    public boolean isSecuritySupported() {
+        return true;
+    }
+
     /** Returns whether the network can be signed-in to */
     public boolean canSignIn() {
         return false;
